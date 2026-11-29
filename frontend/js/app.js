@@ -84,6 +84,9 @@ function saveData(key, value) {
     // 无痕模式等场景下写入失败，忽略即可
   }
   scheduleSync();
+  if ((key === 'mealLog' || key === 'sport') && window.HM_CHRONIC && typeof window.HM_CHRONIC.renderEatBurn === 'function') {
+    window.HM_CHRONIC.renderEatBurn();
+  }
 }
 
 function hasLocalData() {
@@ -1049,6 +1052,7 @@ document.addEventListener('click', function (event) {
 document.getElementById('vitalsTipBtn').addEventListener('click', openProfile);
 
 function switchPage(name) {
+  if (name === 'sport') name = 'diet';
   // 数据大屏仅管理员可进入，普通用户即使触发也直接忽略
   if (name === 'admin' && !(serverMode && currentUser && currentUser.role === 'admin')) {
     return;

@@ -1414,15 +1414,124 @@
     if (ctSave) ctSave.addEventListener('click', saveCollabTaskModal);
   }
 
+  function renderEatBurnChartsAndAdvice() {
+    const A = app();
+    if (!A) return;
+    const balWrap = document.getElementById('eatBurnBalanceChart');
+    const macroWrap = document.getElementById('macroTrendChart');
+    const adviceEl = document.getElementById('liveEatBurnAdviceText');
+    if (!balWrap || !macroWrap || !adviceEl) return;
+
+    const mealLog = A.loadData('mealLog', []) || [];
+    const sport = A.loadData('sport', { goal: { kcal: 400 }, history: {} }) || { goal: { kcal: 400 }, history: {} };
+    const sportHist = sport.history || {};
+
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = isoOffset(i);
+      const dayMeals = mealLog.filter(function (m) { return m.date === d; });
+      const inKcal = Math.round(dayMeals.reduce(function (s, m) { return s + (Number(m.kcal) || 0); }, 0));
+      const protein = Math.round(dayMeals.reduce(function (s, m) { return s + (Number(m.protein) || 0); }, 0));
+      const carb = Math.round(dayMeals.reduce(function (s, m) { return s + (Number(m.carb) || 0); }, 0));
+      const fat = Math.round(dayMeals.reduce(function (s, m) { return s + (Number(m.fat) || 0); }, 0));
+      const outKcal = Math.round(Number((sportHist[d] && sportHist[d].kcal) || 0));
+      days.push({ date: d, inKcal: inKcal, outKcal: outKcal, protein: protein, carb: carb, fat: fat });
+    }
+
+    function drawDualSvg(wrap, seriesList, maxFloor) {
+      const w = 440;
+      const h = 140;
+      const padL = 34;
+      const padR = 12;
+      const padT = 14;
+      const padB = 22;
+      let maxV = maxFloor;
+      seriesList.forEach(function (sr) {
+        sr.vals.forEach(function (v) { if (v > maxV) maxV = v; });
+      });
+      maxV = Math.ceil(maxV * 1.15);
+
+      function xP(idx) {
+        return padL + (idx / Math.max(1, days.length - 1)) * (w - padL - padR);
+      }
+      function yP(v) {
+        return padT + ((maxV - Math.max(0, v)) / Math.max(1, maxV)) * (h - padT - padB);
+      }
+
+      let paths = '';
+      let dots = '';
+      seriesList.forEach(function (sr) {
+        const pts = sr.vals.map(function (v, idx) { return xP(idx).toFixed(1) + ',' + yP(v).toFixed(1); }).join(' ');
+        paths += '<polyline fill="none" stroke="' + sr.color + '" stroke-width="2.1" points="' + pts + '"/>';
+        sr.vals.forEach(function (v, idx) {
+          dots += '<circle cx="' + xP(idx).toFixed(1) + '" cy="' + yP(v).toFixed(1) + '" r="3" fill="' + sr.color + '"><title>' +
+            days[idx].date + ' ' + sr.name + ': ' + v + '</title></circle>';
+        });
+      });
+      let labels = '';
+      days.forEach(function (d, idx) {
+        labels += '<text x="' + xP(idx).toFixed(1) + '" y="' + (h - 5) + '" text-anchor="middle" font-size="9.5" fill="#7a7468">' +
+          d.date.slice(5) + '</text>';
+      });
+      wrap.innerHTML =
+        '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
+          '<line x1="' + padL + '" y1="' + yP(maxV * 0.5).toFixed(1) + '" x2="' + (w - padR) + '" y2="' + yP(maxV * 0.5).toFixed(1) + '" stroke="#ece7da" stroke-dasharray="3 3"/>' +
+          '<text x="4" y="' + (padT + 4) + '" font-size="9" fill="#8b8579">' + maxV + '</text>' +
+          '<text x="4" y="' + (h - padB + 3) + '" font-size="9" fill="#8b8579">0</text>' +
+          paths + dots + labels +
+        '</svg>';
+    }
+
+    drawDualSvg(balWrap, [
+      { name: '饮食摄入(kcal)', color: '#d98c5f', vals: days.map(function (d) { return d.inKcal; }) },
+      { name: '运动消耗(kcal)', color: '#4a7c59', vals: days.map(function (d) { return d.outKcal; }) }
+    ], 600);
+
+    drawDualSvg(macroWrap, [
+      { name: '蛋白质(g)', color: '#4a7c59', vals: days.map(function (d) { return d.protein; }) },
+      { name: '碳水(g)', color: '#d9a94f', vals: days.map(function (d) { return d.carb; }) },
+      { name: '脂肪(g)', color: '#c25843', vals: days.map(function (d) { return d.fat; }) }
+    ], 80);
+
+    // 实时生成 AI 吃动平衡建议
+    const today = days[days.length - 1];
+    const targets = (typeof A.getNutritionTargets === 'function') ? A.getNutritionTargets() : { kcal: 1800, protein: 70 };
+    const targetKcal = Math.round(targets.kcal || 1800);
+    const targetPro = Math.round(targets.protein || 70);
+    const netKcal = today.inKcal - today.outKcal;
+    const dadPairs = getRecentBpPairs('m_dad');
+    const latestDad = dadPairs.length ? dadPairs[dadPairs.length - 1] : null;
+
+    const parts = [];
+    if (today.inKcal === 0 && today.outKcal === 0) {
+      parts.push('今日尚未录入饮食与运动：建议先记录早/午餐或点击右侧修改今日步数，系统将即时重算热量净值。');
+    } else {
+      parts.push('今日饮食摄入 ' + today.inKcal + ' kcal、运动消耗 ' + today.outKcal + ' kcal，净摄入 ' + netKcal + ' kcal（参考目标约 ' + targetKcal + ' kcal）。');
+      if (today.protein < targetPro * 0.7 && today.inKcal > 0) {
+        parts.push('蛋白质偏低（' + today.protein + '/' + targetPro + 'g），建议补充鸡蛋、清蒸鱼或无糖豆制品。');
+      } else if (today.inKcal > targetKcal + 200) {
+        parts.push('今日热量略高，建议晚餐减少精制碳水并增加 20–30 分钟散步。');
+      } else {
+        parts.push('当前吃动节奏较为均衡，保持每日蔬菜与优质蛋白搭配。');
+      }
+    }
+    if (latestDad && (latestDad.systolic >= 135 || latestDad.diastolic >= 85)) {
+      parts.push('【慢病联动提示】爸爸近期血压偏高（' + latestDad.systolic + '/' + latestDad.diastolic + ' mmHg），参照《中国高血压防治指南（2024）》食盐需控制在 <5g/天，避免剧烈运动。');
+    }
+    adviceEl.textContent = parts.join(' ');
+  }
+
   function renderAll() {
     updateDemoBar();
     renderCollabDashboard();
+    renderEatBurnChartsAndAdvice();
     enhanceAssistantQuickPrompts();
   }
 
   window.HM_CHRONIC = {
     ensureGuestSeed: ensureGuestSeed,
     renderAll: renderAll,
+    renderEatBurn: renderEatBurnChartsAndAdvice,
     openBpDraft: openBpDraft,
     buildLocalReply: buildLocalReply,
     setViewMode: setViewMode

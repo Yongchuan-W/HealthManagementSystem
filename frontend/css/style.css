@@ -5007,3 +5007,78 @@ body.elder-mode-on .page.active { font-size: 16px; }
 body.elder-mode-on .card-title { font-size: 18px; }
 body.elder-mode-on .vital .label { font-size: 15px; }
 body.elder-mode-on .vital .value { font-size: 26px; }
+
+/* 吃动监测合并页：双折线图 + 实时 AI 建议 + 紧凑录入 */
+.eatburn-charts-card { margin-bottom: 16px; }
+.eatburn-badge {
+  font-size: 11.5px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: #edf5ef;
+  color: #2f5b3d;
+  font-weight: 600;
+}
+.eatburn-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 10px;
+}
+.eb-chart-box {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 12px 14px;
+}
+.eb-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+}
+.eb-legend { display: inline-flex; gap: 10px; font-size: 11px; color: var(--muted); }
+.eb-legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+.eb-dot-in { background: #d98c5f; }
+.eb-dot-out { background: #4a7c59; }
+.eb-dot-p { background: #4a7c59; }
+.eb-dot-c { background: #d9a94f; }
+.eb-dot-f { background: #c25843; }
+.eb-svg-wrap svg { width: 100%; height: 144px; display: block; }
+.live-eb-advice {
+  margin-top: 12px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f1f7f2 0%, #f9f6ec 100%);
+  border: 1px solid #c9decb;
+}
+.live-eb-advice strong { display: block; font-size: 13.5px; color: #244a31; margin-bottom: 4px; }
+.live-eb-advice p { margin: 0; font-size: 13px; line-height: 1.65; color: #36473b; }
+
+.eatburn-compact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.compact-macros { gap: 8px !important; }
+.compact-macros .macro { padding: 8px 10px !important; }
+.compact-ex-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+.compact-sport-inputs { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; }
+.hardware-sync-note {
+  margin-top: 14px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: #f8f6ef;
+  border: 1px dashed #d5cdb9;
+  font-size: 12px;
+  color: #5e594f;
+  line-height: 1.55;
+}
+.hardware-sync-note strong { display: block; color: #3c4d40; margin-bottom: 3px; }
+.hardware-sync-note p { margin: 0; }
+@media (max-width: 900px) {
+  .eatburn-charts-grid, .eatburn-compact-grid, .compact-sport-inputs { grid-template-columns: 1fr !important; }
+}
