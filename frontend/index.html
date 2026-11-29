@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>健康管理系统 · 健康数据总览</title>
-<link rel="stylesheet" href="css/style.css?v=20261129c">
+<link rel="stylesheet" href="css/style.css?v=20261129d">
 </head>
 <body>
 
@@ -331,7 +331,7 @@
     <button class="active" data-page="data"><svg class="icon"><use href="#i-pulse"/></svg>慢病协同总览</button>
     <button data-page="family"><svg class="icon"><use href="#i-heart"/></svg>家人健康</button>
     <button data-page="assistant"><svg class="icon"><use href="#i-chat"/></svg>健康小管家</button>
-    <button data-page="diet"><svg class="icon"><use href="#i-fork"/></svg>吃动监测</button>
+    <button data-page="diet"><svg class="icon"><use href="#i-fork"/></svg>膳食运动</button>
     <button data-page="news"><svg class="icon"><use href="#i-book"/></svg>科普资讯</button>
     <button data-page="admin" id="navAdmin" hidden><svg class="icon"><use href="#i-activity"/></svg>数据大屏</button>
   </nav>
@@ -788,13 +788,13 @@
     </section>
 
     <!-- ====================================================
-         页面二：吃动监测（饮食 + 运动精简合并）
+         页面二：膳食运动（饮食 + 运动精简合并）
          ==================================================== -->
     <section class="page" id="page-diet">
-      <!-- 1. 两张核心趋势图 + 下方实时 AI 吃动平衡建议 -->
+      <!-- 1. 两张核心趋势图 + 下方实时 AI 膳食运动建议 -->
       <div class="card card-primary eatburn-charts-card">
         <div class="card-head">
-          <div class="card-title"><svg class="icon fork"><use href="#i-activity"/></svg>吃动热量与营养趋势（实时联动）</div>
+          <div class="card-title"><svg class="icon fork"><use href="#i-activity"/></svg>膳食热量与营养趋势（实时联动）</div>
           <span class="eatburn-badge">数据变化后自动重算建议</span>
         </div>
         <div class="eatburn-charts-grid">
@@ -814,7 +814,7 @@
           </div>
         </div>
         <div class="live-eb-advice" id="liveEatBurnAdvice">
-          <strong>🤖 AI 实时吃动平衡建议</strong>
+          <strong>🤖 AI 实时膳食运动建议</strong>
           <p id="liveEatBurnAdviceText">正在根据今日饮食摄入、运动消耗及慢病血压档案生成实时建议…</p>
         </div>
       </div>
@@ -985,8 +985,8 @@
           </div>
 
           <div class="hardware-sync-note">
-            <strong>💡 减少手工输入（立项后自动同步路线）</strong>
-            <p>本页支持点击数值手动录入或通过左侧「语音输入 / 健康小管家」口语补记；立项后将接入小米/Apple Health 标准导出文件（CSV/XML）批量解析及微信小程序蓝牙（BLE）设备直连，实现数据自动同步。</p>
+            <strong>💡 减少手工输入（立项后零门槛触达路线）</strong>
+            <p>本页支持点击数值手动录入或语音口语补记；立项后将重点拓展微信小程序/服务号“发图即记”与标准导出文件（Apple Health XML / 小米 CSV）批量导入，无需折腾蓝牙配对即可降低录入负担。</p>
           </div>
         </div>
       </div>
@@ -1887,7 +1887,7 @@
 <!-- 轻提示 -->
 <div class="toast" id="toast"></div>
 
-<script src="js/app.js?v=20261129c"></script>
-<script src="js/chronic.js?v=20261129c"></script>
+<script src="js/app.js?v=20261129d"></script>
+<script src="js/chronic.js?v=20261129d"></script>
 </body>
 </html>
