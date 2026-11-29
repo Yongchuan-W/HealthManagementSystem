@@ -298,9 +298,20 @@
     };
   }
 
+  function defaultAssignee() {
+    const A = app();
+    const u = A && typeof A.getCurrentUser === 'function' ? A.getCurrentUser() : null;
+    if (u && (u.nickname || u.account)) return u.nickname || u.account;
+    return '子女（林同学）';
+  }
+
   function ensureGuestSeed(force) {
     const A = app();
     if (!A) return;
+    if (A.isServerMode() || (typeof A.getScope === 'function' && A.getScope() !== '__guest__')) {
+      updateDemoBar();
+      return;
+    }
     const existingMembers = A.loadData('familyMembers', []);
     const existingTasks = A.loadData('collabTasks', []);
     if (!force && existingMembers && existingMembers.length > 0 && existingTasks && existingTasks.length > 0) {
@@ -997,7 +1008,7 @@
           memberName: member.relation,
           title: member.relation + period + '血压 ' + sys + '/' + dia + ' mmHg（' + val.level + '），请尽快核实服药与复测',
           category: '异常复核',
-          assignee: '子女（林同学）',
+          assignee: defaultAssignee(),
           status: 'pending_confirm',
           triggerSource: 'auto_bp_alert',
           relatedMetric: sys + '/' + dia + ' mmHg · ' + med,
@@ -1084,7 +1095,7 @@
     document.getElementById('collabTitle').value = existing ? existing.title : '';
     document.getElementById('collabCategory').value = existing ? (existing.category || '异常复核') : '异常复核';
     document.getElementById('collabStatus').value = existing ? (existing.status || 'pending_confirm') : 'pending_confirm';
-    document.getElementById('collabAssignee').value = existing ? (existing.assignee || '子女（林同学）') : '子女（林同学）';
+    document.getElementById('collabAssignee').value = existing ? (existing.assignee || defaultAssignee()) : defaultAssignee();
     document.getElementById('collabFeedback').value = existing ? (existing.feedback || '') : '';
     if (existing && existing.memberId) {
       document.getElementById('collabMember').value = existing.memberId;

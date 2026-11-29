@@ -135,13 +135,34 @@ function clearLocalData() {
   }
 }
 
+// 判断一份数据是否属于「免登录体验（林同学）」示例档案，防止污染真实/管理员账号
+function isGuestDemoBundle(bundle) {
+  if (!bundle || typeof bundle !== 'object') return false;
+  const profile = bundle.profile || {};
+  const nick = String(profile.nickname || '').trim();
+  const name = String(profile.name || '').trim();
+  if (nick === '林同学（异地子女演示）' || name === '林同学') return true;
+  const tasks = Array.isArray(bundle.collabTasks) ? bundle.collabTasks : [];
+  return tasks.some(function (t) {
+    return t && String(t.title || '').indexOf('本周五提醒爸爸携带 14 天家庭血压周报') !== -1;
+  });
+}
+
 // 旧版本把所有账号都存在同一套 hm_<key> 里：确认属于当前账号时迁到当前账号目录，
-// 迁移后删除旧键，避免以后被别的账号再次读走
+// 迁移后删除旧键，避免以后被别的账号再次读走；管理员账号与示例数据绝不迁移
 function adoptLegacyLocalData() {
-  if (!dataScope || !currentUser) return;
+  if (!dataScope || !currentUser || currentUser.role === 'admin') return;
   const owner = localOwner();
   if (!owner || owner !== String(currentUser.id)) return;
   if (hasLocalData()) return;
+  try {
+    const legacyProfileRaw = window.localStorage.getItem('hm_profile');
+    if (legacyProfileRaw && isGuestDemoBundle({ profile: JSON.parse(legacyProfileRaw) })) {
+      return;
+    }
+  } catch (error) {
+    return;
+  }
   SYNC_KEYS.forEach(function (key) {
     try {
       const raw = window.localStorage.getItem('hm_' + key);
@@ -331,10 +352,30 @@ async function hydrateFromServer() {
   }
   if (!bundle) return;
 
-  // 只有确认属于当前账号的本地缓存时才补推；绝不把未登录/示例数据上传到真实账号
+  // 若管理员账号之前被示例数据污染，自动清理一次，保持管理员工作区纯净
+  if (currentUser.role === 'admin' && isGuestDemoBundle(bundle)) {
+    try {
+      const purged = await api('/api/account/purge-demo', { method: 'POST' });
+      if (purged.ok) {
+        clearLocalData();
+        const fresh = await api('/api/sync/export');
+        if (fresh.ok && fresh.data) bundle = fresh.data;
+      }
+    } catch (error) {
+      // 忽略清理异常，继续按当前返回渲染
+    }
+  }
+
+  // 只有确认属于当前账号且非示例数据的本地缓存时才补推；绝不把未登录/示例数据上传到真实账号
   const owner = localOwner();
   const sameOwner = !!(owner && currentUser && owner === String(currentUser.id));
-  if (!bundleHasData(bundle) && sameOwner && hasLocalData()) {
+  const localLooksDemo = isGuestDemoBundle({
+    profile: loadData('profile', {}),
+    collabTasks: loadData('collabTasks', [])
+  });
+  if (localLooksDemo) {
+    clearLocalData();
+  } else if (!bundleHasData(bundle) && sameOwner && hasLocalData() && currentUser.role !== 'admin') {
     const pushed = await flushSync();
     if (!pushed) return;   // 推不上去就保留本机数据，不用空数据覆盖
     try {
@@ -8200,6 +8241,7 @@ window.HM_APP = {
   getNutritionTargets: getNutritionTargets,
   isServerMode: function () { return !!(serverMode && currentUser); },
   getCurrentUser: function () { return currentUser; },
+  getScope: function () { return dataScope; },
   clearCache: function () {
     Object.keys(dataCache).forEach(function (k) { delete dataCache[k]; });
   }

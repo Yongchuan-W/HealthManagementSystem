@@ -305,6 +305,35 @@ def auth_password(ctx):
     return {"ok": True}
 
 
+@route("POST", "/api/account/purge-demo")
+def account_purge_demo(ctx):
+    """清理误写入当前账号的「林同学」示例数据，恢复纯净空状态。"""
+    conn = ctx.conn
+    uid = ctx.user_id
+    prof = conn.execute("SELECT nickname FROM profiles WHERE user_id = ?", (uid,)).fetchone()
+    has_demo_task = conn.execute(
+        "SELECT 1 FROM collab_tasks WHERE user_id = ? AND title LIKE ? LIMIT 1",
+        (uid, "%本周五提醒爸爸携带 14 天家庭血压周报%"),
+    ).fetchone()
+    if not (prof and prof["nickname"] == "林同学（异地子女演示）") and not has_demo_task:
+        return {"ok": True, "purged": False}
+
+    for table in (
+        "weight_records", "vital_records", "meal_records", "sport_records",
+        "mood_records", "sleep_records", "reminders", "quick_reminders",
+        "family_records", "family_members", "report_records",
+        "female_status", "female_profiles", "preferences",
+        "collab_tasks", "user_state", "sport_goals",
+    ):
+        conn.execute("DELETE FROM %s WHERE user_id = ?" % table, (uid,))
+    conn.execute("DELETE FROM profiles WHERE user_id = ?", (uid,))
+    conn.execute(
+        "INSERT INTO profiles(user_id, nickname, updated_at) VALUES (?, ?, ?)",
+        (uid, ctx.user["nickname"] or ctx.user["account"], db.now()),
+    )
+    return {"ok": True, "purged": True}
+
+
 # ==========================================================
 # 管理员数据大屏：终端日志 / 请求 / 模型调用可视化
 # ==========================================================
