@@ -4922,4 +4922,88 @@ body.page-assistant .fab { opacity: 0; pointer-events: none; }
   border-radius: 99px;
   background: #edf4ef;
 }
-.more-personal-records[open] .more-personal-hint { display: none; }
+.more-personal-records:not([open]) .hint-close { display: none; }
+.more-personal-records[open] .hint-open { display: none; }
+.more-personal-records[open] .hint-close {
+  display: inline-block;
+  background: #e3ece5;
+  color: #294a34;
+}
+
+/* 侧边栏「语音输入 + 长辈模式」并排快捷区 */
+.side-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 6px 0 4px;
+}
+.side-quick-row .voice-fab {
+  flex: 1;
+  width: auto;
+  justify-content: center;
+  padding: 9px 8px;
+  font-size: 13px;
+  gap: 6px;
+  background: var(--line-soft);
+  white-space: nowrap;
+}
+.side-elder-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 5px;
+  padding: 9px 8px;
+  border-radius: 11px;
+  border: 1.5px solid #4a7c59;
+  background: #eef6f0;
+  color: #234730;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s, transform 0.15s;
+}
+.side-elder-btn:hover { background: #dfeee3; transform: translateY(-1px); }
+.side-elder-btn.is-active {
+  background: #35513d;
+  color: #fffdf7;
+  border-color: #263d2d;
+}
+@media (max-width: 860px) {
+  .side-quick-row {
+    order: 2;
+    width: auto;
+    flex: none;
+    margin: 0 0 0 auto;
+  }
+  .side-quick-row .voice-fab,
+  .side-quick-row .side-elder-btn {
+    flex: none;
+    margin-left: 0;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    border-radius: 99px;
+  }
+}
+.more-personal-footer {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 4px;
+}
+.collapse-personal-btn {
+  padding: 7px 18px;
+  border-radius: 99px;
+  border: 1px solid #bfd1c2;
+  background: #fff;
+  color: #294a34;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.collapse-personal-btn:hover { background: #edf4ef; }
+body.elder-mode-on .page.active { font-size: 16px; }
+body.elder-mode-on .card-title { font-size: 18px; }
+body.elder-mode-on .vital .label { font-size: 15px; }
+body.elder-mode-on .vital .value { font-size: 26px; }

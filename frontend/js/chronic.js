@@ -1198,9 +1198,19 @@
     const isElder = mode === 'elder';
     const panel = document.getElementById('elderModePanel');
     if (panel) panel.hidden = !isElder;
+    document.body.classList.toggle('elder-mode-on', isElder);
     document.querySelectorAll('.mode-pill').forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.viewMode === mode);
     });
+    const sideBtn = document.getElementById('sideElderBtn');
+    const sideText = document.getElementById('sideElderText');
+    if (sideBtn) {
+      sideBtn.classList.toggle('is-active', isElder);
+      sideBtn.setAttribute('aria-pressed', isElder ? 'true' : 'false');
+    }
+    if (sideText) {
+      sideText.textContent = isElder ? '退出长辈' : '长辈模式';
+    }
     if (isElder && app()) {
       app().switchPage('data');
     }
@@ -1238,6 +1248,23 @@
     document.querySelectorAll('.mode-pill').forEach(function (btn) {
       btn.addEventListener('click', function () { setViewMode(btn.dataset.viewMode); });
     });
+    const sideElderBtn = document.getElementById('sideElderBtn');
+    if (sideElderBtn) {
+      sideElderBtn.addEventListener('click', function () {
+        const isCurrentlyElder = document.body.classList.contains('elder-mode-on');
+        setViewMode(isCurrentlyElder ? 'standard' : 'elder');
+      });
+    }
+    const collapsePersonalBtn = document.getElementById('collapsePersonalBtn');
+    if (collapsePersonalBtn) {
+      collapsePersonalBtn.addEventListener('click', function () {
+        const details = document.getElementById('morePersonalDetails');
+        if (details) {
+          details.open = false;
+          details.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+    }
     const exitElder = document.getElementById('exitElderBtn');
     if (exitElder) exitElder.addEventListener('click', function () { setViewMode('standard'); });
 

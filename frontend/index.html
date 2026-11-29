@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>健康管理系统 · 健康数据总览</title>
-<link rel="stylesheet" href="css/style.css?v=20261128e">
+<link rel="stylesheet" href="css/style.css?v=20261129b">
 </head>
 <body>
 
@@ -337,10 +337,16 @@
     <button data-page="admin" id="navAdmin" hidden><svg class="icon"><use href="#i-activity"/></svg>数据大屏</button>
   </nav>
 
-  <button class="voice-fab" id="voiceFab" type="button" aria-label="语音输入">
-    <svg class="icon"><use href="#i-mic"/></svg>
-    <span id="voiceFabText">语音输入</span>
-  </button>
+  <div class="side-quick-row">
+    <button class="voice-fab" id="voiceFab" type="button" aria-label="语音输入">
+      <svg class="icon"><use href="#i-mic"/></svg>
+      <span id="voiceFabText">语音输入</span>
+    </button>
+    <button class="side-elder-btn" id="sideElderBtn" type="button" aria-pressed="false">
+      <span class="elder-dot">👵</span>
+      <span id="sideElderText">长辈模式</span>
+    </button>
+  </div>
 
   <button class="side-edit" id="editBasicBtn" type="button">
     <svg class="icon"><use href="#i-user"/></svg>修改基本信息
@@ -671,8 +677,9 @@
       <!-- 更多个人日常记录（默认折叠，保持首屏聚焦于异地家庭慢病监测与协同） -->
       <details class="more-personal-records" id="morePersonalDetails">
         <summary class="more-personal-summary">
-          <span>展开更多个人日常记录（睡眠趋势 / 女性健康档案）</span>
-          <span class="more-personal-hint">点击展开</span>
+          <span>更多个人日常记录（睡眠趋势 / 女性健康档案，填写后自动保存）</span>
+          <span class="more-personal-hint hint-open">点击展开 ▼</span>
+          <span class="more-personal-hint hint-close">点击收起 ▲</span>
         </summary>
         <!-- 睡眠板块（并入健康数据） -->
         <div class="sleep-inline" id="sleepSection">
@@ -774,6 +781,9 @@
             <div class="tip-pink" id="feelTip">选择后会按日期自动保存，可左右滑动查看全部选项。</div>
           </div>
         </div>
+      </div>
+      <div class="more-personal-footer">
+        <button type="button" class="collapse-personal-btn" id="collapsePersonalBtn">▲ 点击收起</button>
       </div>
       </details>
     </section>
@@ -1999,7 +2009,7 @@
 <!-- 轻提示 -->
 <div class="toast" id="toast"></div>
 
-<script src="js/app.js?v=20261128f"></script>
-<script src="js/chronic.js?v=20261128f"></script>
+<script src="js/app.js?v=20261129b"></script>
+<script src="js/chronic.js?v=20261129b"></script>
 </body>
 </html>
