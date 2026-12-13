@@ -2182,8 +2182,8 @@ def collab_task_json(row):
 def vitals_validate_bp(ctx):
     body = ctx.body or {}
     recent = body.get("recentReadings")
-    if recent is None and ctx.user_id:
-        recent = _recent_bp_for_member(ctx.conn, ctx.user_id, body.get("member"))
+    if recent is None and ctx.user is not None:
+        recent = _recent_bp_for_member(ctx.conn, ctx.user["id"], body.get("member"))
     result = validator.validate_bp(
         body.get("systolic"),
         body.get("diastolic"),

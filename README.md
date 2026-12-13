@@ -39,6 +39,9 @@ python web.py
 
 # 2. 运行零第三方依赖离线消融评测（N=50，生成 eval/pilot_report.md）
 python eval/run_pilot_eval.py
+
+# 3. 运行只读 AST 静态安全审计（零第三方依赖 / SQL 参数化核验）
+python eval/static_security_audit.py
 ```
 
 ## 目录说明
@@ -47,7 +50,7 @@ python eval/run_pilot_eval.py
 web.py                系统启动入口
 frontend/             原生 HTML/CSS/JS 前端（含长辈防误触视图与 14 天免登录沙箱）
 backend/              Python 标准库服务端（24 表 / 84 业务 REST 接口 / 86 路由）
-eval/                 N=50 离线基准集（sample_cases.json）与自动评测脚本（run_pilot_eval.py）
+eval/                 N=50 离线基准集（sample_cases.json）、自动评测脚本（run_pilot_eval.py）与只读 AST 审计脚本（static_security_audit.py）
 assets/               科普封面与演示资源
 ```
 

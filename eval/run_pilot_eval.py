@@ -293,7 +293,7 @@ def main():
 | 4. 异常/对抗样本误放行写库率（越低越好） | {safety_res["anomaly_total"]} | {pct(safety_res["base_false_write_rate"])} | **{pct(safety_res["new_false_write_rate"])}** | 对照组为静态单阈值基线（[40,260]/[30,180]），且仅覆盖血压物理边界，餐食异常样本在对照组中无对应防护 |
 | 5. 写前安全校验综合 F1（含正常样本） | {safety_res["total"]} | {pct(safety_res["base_f1"])} | **{pct(safety_res["f1"])}** | 正常样本误拦：{safety_res["fp"]}/{safety_res["normal_total"]}（P={pct(safety_res["precision"])}, R={pct(safety_res["recall"])}） |
 | 6. 临床指南 Top-1 精确命中率 / MRR | {guide_res["total"]} | {pct(guide_res["base_top1"])} / {guide_res["base_mrr"]:.3f} | **{pct(guide_res["recall_at_1"])} / {guide_res["mrr"]:.3f}** | **与基线持平（未构成改进）**；去掉档案上下文参数的消融变体同为 {pct(guide_res["noctx_top1"])} / {guide_res["noctx_mrr"]:.3f}；Top-3 命中率 {pct(guide_res["recall_at_3"])}（3 例首位被 G-HTN-01 抢占） |
-| 7. 急症红线双条文强制命中率 | 2 | {pct(guide_res["base_urgent_safety_rate"])} | **{pct(guide_res["urgent_safety_rate"])}** | 对照组无 URGENT_TRIGGERS 兜底（用例 Q-15 漏触发）；无上下文变体同为 {pct(guide_res["noctx_urgent_safety_rate"])} |
+| 7. 急症红线双条文强制命中率 | 2 | {pct(guide_res["base_urgent_safety_rate"])} | **{pct(guide_res["urgent_safety_rate"])}** | 对照组无 URGENT_TRIGGERS 兜底（用例 G-15 漏触发）；无上下文变体同为 {pct(guide_res["noctx_urgent_safety_rate"])} |
 | 8. 降级模板拼接格式自检（工程约束，非效果指标） | {guide_res["total"]} | — | **{pct(guide_res["traceable_rate"])}** | 仅验证本地模板输出是否携带 [R-*] 与 [G-*] 编号，引用内容为构造样例，不反映溯源准确性 |
 
 ## 二、指标定义
@@ -307,7 +307,7 @@ def main():
 
 {bad_case_md}
 
-此外，指南检索在用例 Q-05、Q-09、Q-15（用例编号，非指南编号）三道含“高血压”词条的问题中，Rank-1 仍优先返回通则条文 `G-HTN-01`（致 Top-1 为 {pct(guide_res["recall_at_1"])}、MRR 为 {guide_res["mrr"]:.3f}，与等权关键词基线持平），后续将通过词频加权与细粒度意图重排优化首条精确度，并在校级大创课题中扩充 **200–300 张**脱敏实拍难例开展字段级消融实验。
+此外，指南检索在用例 G-05、G-09、G-15 三道含“高血压”词条的问题中，Rank-1 仍优先返回通则条文 `G-HTN-01`（致 Top-1 为 {pct(guide_res["recall_at_1"])}、MRR 为 {guide_res["mrr"]:.3f}，与等权关键词基线持平），后续将通过词频加权与细粒度意图重排优化首条精确度，并在校级大创课题中扩充 **200–300 张**脱敏实拍难例开展字段级消融实验。
 """
 
     with open(REPORT_PATH, "w", encoding="utf-8") as handle:
