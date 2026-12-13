@@ -5585,29 +5585,47 @@ function getActivityFactor() {
   return { factor: factor, proteinPerKg: proteinPerKg };
 }
 
-// 按个人资料 + 体重变化 + 运动量计算每日营养目标（Mifflin-St Jeor，年龄按 22 岁估算）
+// 按个人资料年龄（优先取 preferences.age / birthday）+ 体重变化 + 运动量计算本人每日营养目标（Mifflin-St Jeor）
+function getProfileAge(profile, preferences) {
+  const prefAge = preferences ? parseFloat(preferences.age) : NaN;
+  if (prefAge > 0 && prefAge <= 120) return Math.round(prefAge);
+  const bday = profile && profile.birthday ? parseDateStr(profile.birthday) : null;
+  if (bday) {
+    const now = new Date();
+    let years = now.getFullYear() - bday.getFullYear();
+    const m = now.getMonth() - bday.getMonth();
+    if (m < 0 || (m === 0 && now.getDate() < bday.getDate())) years -= 1;
+    if (years > 0 && years <= 120) return years;
+  }
+  return 25;
+}
+
 function getNutritionTargets() {
+  const profile = readProfile();
+  const preferences = loadData('preferences', {}) || {};
   const weight = getCurrentWeight();
   const height = currentHeightCm();
-  const gender = document.getElementById('pGender').value || '女';
+  const gender = document.getElementById('pGender').value || profile.gender || '女';
+  const age = getProfileAge(profile, preferences);
   const activity = getActivityFactor();
 
   // 没有体重或身高时不算目标值，避免用编造的身高（如 165cm）算出错误热量
   if (!weight || !height) {
     return {
-      kcal: 0, bmr: 0, activity: activity.factor,
+      kcal: 0, bmr: 0, age: age, activity: activity.factor,
       protein: 0, carb: 0, fat: 0, fiber: 25, ready: false
     };
   }
 
   const bmr = gender === '男'
-    ? 10 * weight + 6.25 * height - 5 * 22 + 5
-    : 10 * weight + 6.25 * height - 5 * 22 - 161;
+    ? 10 * weight + 6.25 * height - 5 * age + 5
+    : 10 * weight + 6.25 * height - 5 * age - 161;
   const kcal = Math.round(bmr * activity.factor / 10) * 10;
 
   return {
     kcal: kcal,
     bmr: Math.round(bmr),
+    age: age,
     activity: activity.factor,
     protein: Math.round(weight * activity.proteinPerKg),
     carb: Math.round(kcal * 0.5 / 4),
@@ -5685,6 +5703,7 @@ function setScore(id, value, hasData) {
   if (barEl) barEl.style.width = (hasData ? num : 0) + '%';
 }
 
+// 启发式看板展示指数：仅供前端记录概况直观反馈，不作临床医学评价依据
 function updateScores() {
   const diet = computeDietScore();
   const sport = computeSportScore();
@@ -5988,10 +6007,10 @@ function renderNutrition() {
   const note = document.getElementById('nutriNote');
   if (note) {
     note.textContent = targets.ready
-      ? '计算依据：基础代谢 ' + targets.bmr + ' kcal × 活动系数 ' + targets.activity +
+      ? '计算依据：按本人档案年龄 ' + targets.age + ' 岁得基础代谢 ' + targets.bmr + ' kcal × 活动系数 ' + targets.activity +
         ' ≈ ' + targets.kcal + ' kcal（Mifflin-St Jeor 公式）；蛋白质 ' + targets.protein +
         'g、脂肪 ' + targets.fat + 'g 按当前体重 ' + getCurrentWeight().toFixed(1) +
-        'kg 计算。体重变化会改变基础代谢，所以目标值会随之调整。'
+        'kg 计算。体重变化会改变基础代谢，目标值随之调整。'
       : '还没有体重数据。先在「核心体征」或个人信息里记录身高体重，系统才会生成营养目标。';
   }
 }

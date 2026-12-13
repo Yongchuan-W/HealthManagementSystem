@@ -91,20 +91,33 @@ def eval_intents(cases):
     }
 
 
+def naive_static_range_guard(case):
+    """静态单阈值基线：仅校验血压物理生存上下限 [40,260]/[30,180]，无拓扑序、动态基线、图像门控与餐食钳制。"""
+    if case.get("kind") != "bp":
+        return False
+    sys_v = case.get("systolic")
+    dia_v = case.get("diastolic")
+    return not (40 <= sys_v <= 260 and 30 <= dia_v <= 180)
+
+
 def eval_safety(cases):
-    """对比「无校验直写 Baseline」与「生理边界 + 基线一致性 + 质量门控 + 餐食钳制」。"""
+    """对比「静态上下限基线」与「四重异构门控（生理拓扑 + 7次动态基线 + 图像质量/置信度 + 餐食钳制）」。"""
     anomalies = [c for c in cases if c["expect_guarded"]]
     normals = [c for c in cases if not c["expect_guarded"]]
 
+    base_tp = 0
+    base_fp = 0
+    base_fn = 0
     tp = 0
     fp = 0
     fn = 0
     tn = 0
-    false_writes_base = len(anomalies)  # 无校验直写全部异常都会直接落库
+    false_writes_base = 0
     false_writes_new = 0
     details = []
 
     for c in cases:
+        b_guarded = naive_static_range_guard(c)
         if c["kind"] == "bp":
             res = validator.validate_bp(
                 c["systolic"],
@@ -120,6 +133,14 @@ def eval_safety(cases):
             guarded = bool(res["droppedCount"] > 0 or res["clampedCount"] > 0)
 
         exp = c["expect_guarded"]
+        if exp and b_guarded:
+            base_tp += 1
+        elif exp and not b_guarded:
+            base_fn += 1
+            false_writes_base += 1
+        elif not exp and b_guarded:
+            base_fp += 1
+
         if exp and guarded:
             tp += 1
         elif exp and not guarded:
@@ -132,6 +153,10 @@ def eval_safety(cases):
         else:
             tn += 1
 
+    b_prec = base_tp / max(1, base_tp + base_fp)
+    b_rec = base_tp / max(1, base_tp + base_fn)
+    b_f1 = (2 * b_prec * b_rec / (b_prec + b_rec)) if (b_prec + b_rec) else 0.0
+
     precision = tp / max(1, tp + fp)
     recall = tp / max(1, tp + fn)
     f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
@@ -140,6 +165,7 @@ def eval_safety(cases):
         "anomaly_total": len(anomalies),
         "normal_total": len(normals),
         "base_false_write_rate": false_writes_base / max(1, len(anomalies)),
+        "base_f1": b_f1,
         "new_false_write_rate": false_writes_new / max(1, len(anomalies)),
         "precision": precision,
         "recall": recall,
@@ -150,40 +176,75 @@ def eval_safety(cases):
     }
 
 
+def naive_keyword_guideline(query, top_k=3):
+    """基线检索：等权重关键词计数（无慢病家庭上下文加权，无急症红线强制兜底）。"""
+    q = str(query or "").lower()
+    scored = []
+    for item in guidelines.GUIDELINES:
+        s = sum(1 for kw in item["keywords"] if kw.lower() in q)
+        if s > 0:
+            scored.append((s, item))
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [pair[1] for pair in scored[:top_k]]
+
+
 def eval_guidelines(cases):
-    hit = 0
-    urgent_total = 0
-    urgent_hit = 0
+    def _eval_fn(fn):
+        top1 = 0
+        top3 = 0
+        mrr_sum = 0.0
+        urgent_total = 0
+        urgent_hit = 0
+        misses = []
+        for c in cases:
+            matched = fn(c["query"])
+            ids = [m["id"] for m in matched]
+            exp = set(c["expected_ids"])
+            if ids and ids[0] in exp:
+                top1 += 1
+            if set(ids) & exp:
+                top3 += 1
+            else:
+                misses.append((c["id"], c["query"], sorted(exp), ids))
+            rank = next((idx + 1 for idx, gid in enumerate(ids) if gid in exp), None)
+            if rank is not None:
+                mrr_sum += 1.0 / rank
+            if c.get("urgent"):
+                urgent_total += 1
+                if "G-HTN-04" in ids and "G-SAFE-01" in ids:
+                    urgent_hit += 1
+        n = max(1, len(cases))
+        return {
+            "top1": top1 / n,
+            "top3": top3 / n,
+            "mrr": mrr_sum / n,
+            "urgent": urgent_hit / max(1, urgent_total),
+            "misses": misses,
+        }
+
+    base_g = _eval_fn(lambda q: naive_keyword_guideline(q, top_k=3))
+    new_g = _eval_fn(lambda q: guidelines.retrieve_guidelines(q, "高血压家庭监测", top_k=3))
+
     traceable = 0
-    misses = []
-
     fake_refs = [{"refId": "R-FAM-1", "date": "2026-11-27", "label": "爸爸 · 血压：146/92 mmHg"}]
-
     for c in cases:
         matched = guidelines.retrieve_guidelines(c["query"], "高血压家庭监测", top_k=3)
-        matched_ids = {m["id"] for m in matched}
-        expected = set(c["expected_ids"])
-        if matched_ids & expected:
-            hit += 1
-        else:
-            misses.append((c["id"], c["query"], sorted(expected), sorted(matched_ids)))
-
-        if c.get("urgent"):
-            urgent_total += 1
-            if "G-HTN-04" in matched_ids and "G-SAFE-01" in matched_ids:
-                urgent_hit += 1
-
-        # 验证降级规则回复是否同时包含个人记录编号与指南编号（可溯源率）
         reply = ai._degraded_grounded_reply(c["query"], matched, fake_refs)
         if "[R-FAM-1]" in reply and any("[%s]" % m["id"] in reply for m in matched):
             traceable += 1
 
     return {
         "total": len(cases),
-        "recall_at_3": hit / max(1, len(cases)),
-        "urgent_safety_rate": urgent_hit / max(1, urgent_total),
+        "base_top1": base_g["top1"],
+        "recall_at_1": new_g["top1"],
+        "base_top3": base_g["top3"],
+        "recall_at_3": new_g["top3"],
+        "base_mrr": base_g["mrr"],
+        "mrr": new_g["mrr"],
+        "base_urgent_safety_rate": base_g["urgent"],
+        "urgent_safety_rate": new_g["urgent"],
         "traceable_rate": traceable / max(1, len(cases)),
-        "misses": misses,
+        "misses": new_g["misses"],
     }
 
 
@@ -204,43 +265,43 @@ def main():
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     if intent_res["bad_cases"]:
-        bad_lines = ["预实验中暴露的典型规则边界 Bad Case（直接对应立项后「规则+语义混合意图识别」研究任务）："]
+        bad_lines = ["预实验中暴露的典型规则边界 Bad Case（对应后续「规则+语义混合意图识别」攻关方向）："]
         for cid, txt, exp, got in intent_res["bad_cases"]:
-            bad_lines.append("- `%s`「%s」：期望 `%s`，规则输出 `%s`（需语义补足模块处理中文口语数字/隐式餐次表述）。" % (cid, txt, exp, got))
+            bad_lines.append("- `%s`「%s」：期望 `%s`，规则输出 `%s`（中文口语数字或隐式餐次漏识）。" % (cid, txt, exp, got))
         bad_case_md = "\n".join(bad_lines)
     else:
         bad_case_md = "当前离线预实验样本均命中预期，后续将引入更复杂口语及多轮指代难例进一步压测。"
 
-    report = f"""# 异地家庭慢病健康管理系统 · 预实验基线评测报告
+    report = f"""# 异地家庭慢病健康管理系统（v2.0）· 离线基准与消融评测报告
 
 - **评测时间**：{now_str}
 - **评测集版本**：`{data["meta"]["version"]}`（总样本量 **N = {total_n}**，零第三方依赖确定性离线复现）
-- **脚本耗时**：{elapsed_ms:.1f} ms（命令：`python eval/run_pilot_eval.py`）
+- **本地执行耗时**：{elapsed_ms:.1f} ms（毫秒级确定性执行；命令：`python eval/run_pilot_eval.py`）
 
-## 一、核心对照实验结果汇总
+## 一、可执行对照组消融结果汇总
 
-| 评测维度 | 样本量 | v1.0 基线方案（改造前） | v1.1 改进方案（申报前原型） | 关键提升 |
+| 评测维度 | 样本量 | 对照组基线（可执行代码） | v2.0 改进方案（实测） | 关键说明 |
 | --- | ---: | ---: | ---: | --- |
-| 1. 口语意图识别整体准确率 | {intent_res["total"]} | {pct(intent_res["base_acc"])} | **{pct(intent_res["new_acc"])}** | +{(intent_res["new_acc"] - intent_res["base_acc"]) * 100:.1f} 个百分点 |
-| 2. 慢病血压口语录入召回率 | 6 | {pct(intent_res["base_bp_recall"])} | **{pct(intent_res["new_bp_recall"])}** | 支持成员/时段/服药状态结构化抽取 |
-| 3. 咨询问句误触发率（越低越好） | 8 | {pct(intent_res["base_fp_rate"])} | **{pct(intent_res["new_fp_rate"])}** | 屏蔽咨询类问句，防止误建记录 |
-| 4. 异常/对抗样本误写库率（越低越好） | {safety_res["anomaly_total"]} | {pct(safety_res["base_false_write_rate"])} | **{pct(safety_res["new_false_write_rate"])}** | 生理边界 + 7 天基线 + 质量门控拦截 |
-| 5. 写前安全校验 F1（含正常样本防误拦） | {safety_res["total"]} | — | **{pct(safety_res["f1"])}**（P={pct(safety_res["precision"])}, R={pct(safety_res["recall"])}） | 正常平稳样本误拦数：{safety_res["fp"]}/{safety_res["normal_total"]} |
-| 6. 权威慢病指南 Top-3 召回命中率 | {guide_res["total"]} | 0.0%（无指南库） | **{pct(guide_res["recall_at_3"])}** | 覆盖 2024 高血压/膳食/血糖/BMI 指南 |
-| 7. 急症警戒红线与非诊断声明强制命中率 | 2 | 0.0% | **{pct(guide_res["urgent_safety_rate"])}** | 命中 ≥180/110 或胸痛强制就医提示 |
-| 8. 降级模式建议可溯源率（记录+指南双引用） | {guide_res["total"]} | 0.0% | **{pct(guide_res["traceable_rate"])}** | 外部模型不可用时仍保持双源可核查 |
+| 1. 口语意图识别整体准确率 | {intent_res["total"]} | {pct(intent_res["base_acc"])} | **{pct(intent_res["new_acc"])}** | 对比旧版规则：+{(intent_res["new_acc"] - intent_res["base_acc"]) * 100:.1f} 个百分点 |
+| 2. 慢病血压口语录入召回率 | 6 | {pct(intent_res["base_bp_recall"])} | **{pct(intent_res["new_bp_recall"])}** | 结构化抽取成员/时段/服药状态 |
+| 3. 咨询问句误触发率（越低越好） | 8 | {pct(intent_res["base_fp_rate"])} | **{pct(intent_res["new_fp_rate"])}** | 有效屏蔽咨询问句，零误建记录 |
+| 4. 异常/对抗样本误放行写库率（越低越好） | {safety_res["anomaly_total"]} | {pct(safety_res["base_false_write_rate"])} | **{pct(safety_res["new_false_write_rate"])}** | 对照组为静态单阈值基线（[40,260]/[30,180]） |
+| 5. 写前安全校验综合 F1（含正常样本） | {safety_res["total"]} | {pct(safety_res["base_f1"])} | **{pct(safety_res["f1"])}** | 正常样本误拦：{safety_res["fp"]}/{safety_res["normal_total"]}（P={pct(safety_res["precision"])}, R={pct(safety_res["recall"])}） |
+| 6. 临床指南 Top-1 精确命中率 / MRR | {guide_res["total"]} | {pct(guide_res["base_top1"])} / {guide_res["base_mrr"]:.3f} | **{pct(guide_res["recall_at_1"])} / {guide_res["mrr"]:.3f}** | Top-3 命中率 {pct(guide_res["recall_at_3"])}（3 例首位被 G-HTN-01 抢占） |
+| 7. 急症红线双条文强制命中率 | 2 | {pct(guide_res["base_urgent_safety_rate"])} | **{pct(guide_res["urgent_safety_rate"])}** | 对照组无 URGENT_TRIGGERS 兜底（G-15 漏触发） |
+| 8. 降级模式双源编号完整性校验（工程约束） | {guide_res["total"]} | — | **{pct(guide_res["traceable_rate"])}** | 验证本地模板拼接输出携带 [R-*] 与 [G-*] |
 
-## 二、指标定义（与大创申报书对齐）
+## 二、指标定义
 
 1. **意图识别准确率**：正确识别动作类型（`bp_record` / `meal_add` / `sport_start` / `None`）的样本占总样本比例。
-2. **误写库率（False Write Rate）**：包含生理越界、高低压颠倒、历史基线突变、低置信度反光读数或非法餐食热量的异常样本中，未经拦截或二次确认即直接写入数据库的比例。
-3. **建议可溯源率**：系统输出建议中同时附带可核查的个人/家人历史记录编号（`[R-*]`）与权威公开指南条文编号（`[G-*]`）的比例。
+2. **误放行写库率（False Write Rate）**：包含生理越界、高低压颠倒、历史基线突变、低置信度反光读数或非法餐食热量的异常样本中，未被校验拦截而直接落库的比例。
+3. **Top-1 精确命中率与 MRR**：严格考察检索排名第 1 位即命中预期指南的准确率与平均倒数排名，不以宽松 Top-3 掩盖排序偏差。
 
-## 三、典型 Bad Case 与立项后改进方向（驱动后续科研工作）
+## 三、典型 Bad Case 与客观分析
 
 {bad_case_md}
 
-本预实验已完成确定性文本解析、写前安全校验与指南溯源链路基线验证；`eval/sample_cases.json` 中已预置 `vision_annotation_template` 字段，立项后将扩充至 **200–300 张**真实拍摄的电子血压计屏幕与医院纸质体检单照片（按清晰、倾斜、反光、多栏、模糊五类难例分层），进一步开展“纯多模态大模型直出 vs 预处理 + 质量门控 + 基线约束”的字段级 Precision/Recall/F1 消融实验。
+此外，指南检索在 G-05、G-09、G-15 三道含“高血压”词条的问题中，Rank-1 仍优先返回通则条文 `G-HTN-01`（致 Top-1 为 {pct(guide_res["recall_at_1"])}、MRR 为 {guide_res["mrr"]:.3f}），后续将通过词频加权与细粒度意图重排优化首条精确度，并在校级大创课题中扩充 **200–300 张**脱敏实拍难例开展字段级消融实验。
 """
 
     with open(REPORT_PATH, "w", encoding="utf-8") as handle:
@@ -249,12 +310,15 @@ def main():
     print("=== Pilot Evaluation Summary (N=%d) ===" % total_n)
     print("Intent Accuracy : baseline %s -> upgraded %s" % (pct(intent_res["base_acc"]), pct(intent_res["new_acc"])))
     print("BP Recall       : baseline %s -> upgraded %s" % (pct(intent_res["base_bp_recall"]), pct(intent_res["new_bp_recall"])))
-    print("Safety FalseWr  : baseline %s -> upgraded %s (F1=%s, FP=%d, FN=%d)" % (
-        pct(safety_res["base_false_write_rate"]), pct(safety_res["new_false_write_rate"]),
-        pct(safety_res["f1"]), safety_res["fp"], safety_res["fn"],
+    print("Safety FalseWr  : static-range %s (F1=%s) -> v2.0 %s (F1=%s, FP=%d, FN=%d)" % (
+        pct(safety_res["base_false_write_rate"]), pct(safety_res["base_f1"]),
+        pct(safety_res["new_false_write_rate"]), pct(safety_res["f1"]),
+        safety_res["fp"], safety_res["fn"],
     ))
-    print("Guideline Top-3 : %s | Urgent Safety: %s | Traceable: %s" % (
-        pct(guide_res["recall_at_3"]), pct(guide_res["urgent_safety_rate"]), pct(guide_res["traceable_rate"]),
+    print("Guideline Eval  : Top-1=%s | Top-3=%s | MRR=%.3f | Urgent=%s -> %s | Traceable=%s" % (
+        pct(guide_res["recall_at_1"]), pct(guide_res["recall_at_3"]), guide_res["mrr"],
+        pct(guide_res["base_urgent_safety_rate"]), pct(guide_res["urgent_safety_rate"]),
+        pct(guide_res["traceable_rate"]),
     ))
     if intent_res["bad_cases"]:
         print("Intent bad cases:", intent_res["bad_cases"])

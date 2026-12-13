@@ -1,138 +1,79 @@
-# 健康管理系统 HealthManagementSystem
+# 面向异地家庭的慢性病智能体健康管理系统 HealthManagementSystem (v2.0)
 
-面向家庭的一站式健康记录与 AI 健康助理。饮食、运动、睡眠、体征、情绪、女性健康、家人档案与体检报告统一管理，**基于大模型 Agent 智能体读取用户真实健康档案、调用系统工具，输出可执行的个性化健康建议**。
+本系统由前期第九届“传智杯”（AI+Web）云南赛区优秀奖原型（v1.0，23 表 / 79 接口）全面重构升级而来，当前生产与参赛版本为 **v2.0**（与线上 `/api/health` 接口返回值 `"version": "2.0"` 完全一致），聚焦异地求学/务工子女与居家慢病长辈的跨代际体征采集、安全校验写库与协同随访。
 
-在线演示：https://health.mymyhealth.xyz
+在线演示（提供免登录 14 天示例档案沙箱）：https://health.mymyhealth.xyz
 
-演示视频：`健康管理系统演示视频.mp4`（存放在项目压缩包根目录，4K，7 分 57 秒，普通话讲解 + 中文字幕）
+## 核心技术特性（v2.0）
 
-## 项目亮点
+- **零第三方运行依赖**：后端仅使用 Python 标准库（3.9+），前端采用原生 HTML/CSS/JS 单页架构（无构建流程），单条 `python web.py` 命令即可部署启动。
+- **“模型零直写”受限工具与四重写前安全门控**：智能体禁止直接写库，仅在读取受限上下文后生成结构化 `Draft` 草稿；写入前必须经过 `backend/validator.py` 确定性四重门控（生理边界与高压>低压拓扑校验、近 7 次有效读数动态基线偏离复核、图像质量标签与 `conf < 0.75` 二次人工确认、餐食营养区间钳制与语音回放确认）。
+- **规则-语义协同消歧与断网自愈降级**：在意图入口先用规则路由屏蔽科普问句（误触发率 0.0%），模型超时（20s/60s）或无密钥环境下自动切回本地确定性规则与双源模板建议，并结合个人纵向档案 `[R-*]` 与《中国高血压防治指南（2024 年修订版）》等 14 条临床规范 `[G-*]` 实现有据回复。
+- **异地家庭四态协同与轻量周报**：异常体征（≥140/90 或偏离基线）自动建立“待确认 → 待提醒 → 待沟通 → 已完成”协同随访工单，一键生成可复制至微信的异步家庭周报。
+- **数据安全与并发控制**：SQLite WAL 模式（24 张关系表、`timeout=15s`），全部 SQL 采用 `?` 参数化占位符并强制按 `user_id` 隔离防越权（IDOR），口令采用 20 万次迭代 PBKDF2-HMAC-SHA256 哈希。
 
-- **零第三方运行依赖**：后端仅用 Python 标准库，无需 `pip install`；前端无框架、无构建，单页内嵌 HTML/CSS/JS，一条命令即可运行
-- **多模态 AI Agent**：AI 健康小管家具备档案记忆与工具调用能力，支持文本、语音、图片输入，可直接读写业务数据库，完成饮食/运动/体重/睡眠记录的自动回填，而非单纯对话问答
-- **家庭多成员管理**：支持多份家人健康档案，体征、用药、复诊与关怀提醒统一维护
-- **测试与安全加固闭环**：经黑盒体验走查与安全审计，完成 P0/P1/P2 缺陷修复，注册接口 IP 限流、Cookie 安全属性等防护到位，数据库查询全部参数化
-- **轻量可靠存储**：SQLite + WAL 共 23 张表，用户数据严格隔离，本地自动备份
-
-## 功能
-
-- 健康数据总览：核心体征、综合评分（饮食 40% + 运动 40% + BMI 20%）、异常提醒、体检报告分析
-- 饮食：四个餐次、食物库、热量与三大营养素、个性化营养目标、**AI 餐食图片多模态识别并自动估算营养**
-- 运动：类型/时长/强度记录、近 7 天柱状图、点日期补记、运动计划
-- 睡眠与情绪：时长记录与近 7 天趋势
-- 女性健康：经期、排卵日、易孕期推算
-- 家人健康：多成员档案、血压/用药/复诊、关怀提醒
-- 科普资讯：RSS 聚合、站内封面、速读摘要
-- AI 健康小管家（Agent）：支持对话、语音、图片输入；智能体读取用户健康档案并调用系统工具，**可直接写入饮食/运动/体重/睡眠记录，并给出个性化健康改善建议**
-- 账号：注册、登录、找回密码、数据云同步、注销
-
-## 技术架构
+## 架构概览
 
 ```text
-浏览器（单页 HTML/CSS/原生 JS）
-        │ HTTPS
+浏览器（原生单页前端：慢病协同总览 / 家人健康 / 健康小管家 / 膳食运动 / 科普资讯）
+        │ HTTPS / JSON（模型密钥仅在服务端环境变量保管，前端不可见）
 Python 标准库 ThreadingHTTPServer
-  web.py 服务入口 / 静态资源 / ETag
-  backend/app.py 请求处理
-  backend/routes.py 路由与业务（79 个接口，56 条路径）
-  backend/auth.py PBKDF2 + 会话 + Cookie
-  backend/db.py SQLite（WAL，23 张表，参数化查询，用户数据隔离）
-  backend/ai.py OpenAI 兼容模型客户端（服务端保管 API 密钥，前端不接触密钥）
-  backend/asr.py / backend/mailer.py / backend/telemetry.py
+  web.py                服务入口、端口探测、HTTPS 启动
+  backend/app.py        静态资源分发、ETag、Cookie/Bearer 会话鉴权
+  backend/routes.py     84 个业务 REST 接口（含 /api 与 /api/health 共 86 条路由 / 61 条路径模板）
+  backend/validator.py  四重写前安全门控（零直写隔离裁决）与口语解析
+  backend/guidelines.py 14 条权威规范检索与个人档案 [R-*] 索引提取
+  backend/ai.py         OpenAI 兼容受限工具编排（生成草稿）与本地规则降级引擎
+  backend/db.py         SQLite WAL 模式初始化（24 张表、参数化查询与本地备份）
+  backend/auth.py       PBKDF2 20万次加盐哈希、HttpOnly Cookie、注册滑动窗口限流
+  backend/asr.py / backend/mailer.py / backend/errors.py / backend/telemetry.py
         │
-health.db（SQLite）  +  外部多模态模型
+health.db（SQLite WAL） + 离线评测基准 eval/run_pilot_eval.py（N=50）
 ```
 
-- **前端**：无框架、无构建，样式与脚本内联，单次请求即可交互
-- **后端**：仅 Python 标准库，零第三方运行时依赖
-- **数据**：SQLite + WAL，23 张表，按用户隔离，全部参数化查询；`backups/` 目录负责数据库自动本地备份
-- **AI**：OpenAI 兼容协议，切换供应商只需改 `HM_AI_API_BASE` / `HM_AI_MODEL`；密钥保存在服务端环境变量、由后端中转请求；识图需选用支持多模态的模型
-
-## 快速开始
+## 快速启动与离线评测复现
 
 ```bash
+# 1. 启动 Web 系统（无需 pip install）
 python web.py
-# 浏览器自动打开 http://127.0.0.1:8000/（端口被占用会自动顺延）
+
+# 2. 运行零第三方依赖离线消融评测（N=50，生成 eval/pilot_report.md）
+python eval/run_pilot_eval.py
 ```
 
-要求 Python 3.9+，无需 `pip install`。
-
-手机与电脑连同一 Wi-Fi 时，用终端输出的局域网地址访问。
-
-## 目录结构
+## 目录说明
 
 ```text
-web.py              单页前端 + 启动入口
-backend/            应用服务（路由、鉴权、数据库、AI、邮件、可观测）
-assets/news/        科普资讯封面
-backups/            SQLite 自动备份（本地生成，不提交）
-ai_local.env        本地密钥配置（已在 .gitignore 中，不提交）
-健康管理系统演示视频.mp4
+web.py                系统启动入口
+frontend/             原生 HTML/CSS/JS 前端（含长辈防误触视图与 14 天免登录沙箱）
+backend/              Python 标准库服务端（24 表 / 84 业务 REST 接口 / 86 路由）
+eval/                 N=50 离线基准集（sample_cases.json）与自动评测脚本（run_pilot_eval.py）
+assets/               科普封面与演示资源
 ```
 
-## 环境变量
+## 关键环境变量
 
-复制 `.env.example` 为 `ai_local.env` 并按需填写。关键变量：
+复制 `.env.example` 为 `ai_local.env` 并配置以下变量（外部模型密钥未配置时自动降级为本地规则模式）：
 
 | 变量 | 说明 |
 | --- | --- |
-| `HM_AI_API_KEY` | 模型 API Key（必填才能使用 AI 功能） |
-| `HM_AI_API_BASE` | 兼容接口地址，默认 `https://api.deepseek.com/v1` |
-| `HM_AI_MODEL` | 模型名，需支持多模态才能识图 |
-| `HM_PORT` / `HM_BIND` | 监听端口与地址 |
-| `HM_PUBLIC_URL` | 对外地址，用于 Cookie Secure 判定 |
-| `HM_MAIL_*` | 找回密码用的 SMTP 配置（可选） |
-| `HM_ALLOWED_USERS` | 指定账号，格式 `账号:密码,账号:密码`（会标记为管理员） |
+| `HM_AI_API_KEY` | OpenAI 兼容接口密钥（留空时自动切至本地可溯源规则降级） |
+| `HM_AI_API_BASE` | 接口基地址 |
+| `HM_AI_MODEL` | 多模态/对话模型名称 |
+| `HM_PORT` / `HM_BIND` | 监听端口与绑定地址（公网部署建议绑定 `127.0.0.1` 由 TLS 隧道反代） |
+| `HM_PUBLIC_URL` | 对外域名（用于 Cookie `Secure` 属性判断） |
 
-## 部署
+## 依赖声明
 
-```bash
-# systemd 示例
-[Unit]
-Description=Health Management System
-After=network.target
+运行时仅依赖 Python 3.9+ 标准库（0 项第三方 Python 包）。
 
-[Service]
-WorkingDirectory=/opt/health
-EnvironmentFile=/opt/health/ai_local.env
-ExecStart=/usr/bin/python3 /opt/health/web.py
-Restart=always
+## 关联项目与团队信息
 
-[Install]
-WantedBy=multi-user.target
-```
+- **校级大学生创新训练计划立项项目**（2026 年秋季学期，学校审核通过待发布）：《面向异地家庭慢病场景的受限工具调用与安全写入关键技术研究》（第一主持人：王永传）
+- **研发团队（云南大学）**：王永传（智能科学与技术，系统架构与后端核心）、凌籽宸（计算机科学与技术，数据与并发验证）、宋雨珊（计算机科学与技术，前端与评测验证）、纪淞瀚（生物技术基地班，健康标准与指南条文校核）、啜靖琳（电子信息工程，多模态采集与交互设计）
+- **指导教师**：黄亚群（云南大学信息学院副教授）
 
-```bash
-sudo systemctl enable --now health
-curl -s http://127.0.0.1:8000/api/health
-```
+## 边界声明
 
-HTTPS 建议由 Nginx 或 Cloudflare 隧道终止，应用只监听 `127.0.0.1`。
-
-## 依赖清单
-
-运行时不依赖任何第三方 Python 包（见 `requirements.txt`），保留该文件仅为声明与评审确认，`python web.py` 即可直接运行。开发辅助脚本仅使用标准库；文档转换使用本机 Office，均不构成运行依赖。
-
-## 测试说明
-
-项目完成多轮质量验证：
-
-1. Python 源码语法静态校验、内嵌 JS 语法校验，均零报错
-2. 黑盒体验走查与安全审计，完成 P0/P1/P2 缺陷的定位与闭环修复
-3. 手工功能测试覆盖新用户流程、AI 识别、家人档案、账号安全、移动端适配等场景
-
-## 团队信息
-
-| 成员 | 分工 |
-| --- | --- |
-| 郜婧雯 | 产品设计、前端实现、体验走查 |
-| 王永传 | 后端与数据库、AI 接入、部署运维 |
-| 宋雨珊 | 测试、文档与演示 |
-
-## 说明与边界
-
-1. 本项目为健康管理工具，所有 AI 输出与健康建议**均不构成医疗诊断**。涉及用药与急症请及时就医。
-2. AI 餐食图片识别依赖外部多模态模型，结果仅供参考，复杂餐食建议手动录入。
-3. AI 功能依赖外部大模型 API，网络异常或密钥无效时相关功能不可用。
-4. AI 功能需配置`HM_AI_API_KEY` 。**完整功能请直接访问在线演示 https://health.mymyhealth.xyz （已配置密钥）**，本地运行默认走规则建议降级。
-
+1. 本系统属信息技术类居家健康记录与代际协同工具，所有规则提示与智能问答输出**仅用于健康监测辅助与复诊沟通参考，不构成医疗诊断、不替代临床诊疗或调整处方剂量**。
+2. 在线演示默认通过**免登录 14 天示例档案**本地沙箱运行（数据仅存浏览器本机，不影响服务端库），公开仓库及文档不刊载任何认证账号明文密码。
