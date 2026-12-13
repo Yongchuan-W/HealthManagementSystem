@@ -223,6 +223,7 @@ def eval_guidelines(cases):
         }
 
     base_g = _eval_fn(lambda q: naive_keyword_guideline(q, top_k=3))
+    noctx_g = _eval_fn(lambda q: guidelines.retrieve_guidelines(q, "", top_k=3))
     new_g = _eval_fn(lambda q: guidelines.retrieve_guidelines(q, "高血压家庭监测", top_k=3))
 
     traceable = 0
@@ -236,12 +237,16 @@ def eval_guidelines(cases):
     return {
         "total": len(cases),
         "base_top1": base_g["top1"],
+        "noctx_top1": noctx_g["top1"],
         "recall_at_1": new_g["top1"],
         "base_top3": base_g["top3"],
+        "noctx_top3": noctx_g["top3"],
         "recall_at_3": new_g["top3"],
         "base_mrr": base_g["mrr"],
+        "noctx_mrr": noctx_g["mrr"],
         "mrr": new_g["mrr"],
         "base_urgent_safety_rate": base_g["urgent"],
+        "noctx_urgent_safety_rate": noctx_g["urgent"],
         "urgent_safety_rate": new_g["urgent"],
         "traceable_rate": traceable / max(1, len(cases)),
         "misses": new_g["misses"],
@@ -284,24 +289,25 @@ def main():
 | --- | ---: | ---: | ---: | --- |
 | 1. 口语意图识别整体准确率 | {intent_res["total"]} | {pct(intent_res["base_acc"])} | **{pct(intent_res["new_acc"])}** | 对比旧版规则：+{(intent_res["new_acc"] - intent_res["base_acc"]) * 100:.1f} 个百分点 |
 | 2. 慢病血压口语录入召回率 | 6 | {pct(intent_res["base_bp_recall"])} | **{pct(intent_res["new_bp_recall"])}** | 结构化抽取成员/时段/服药状态 |
-| 3. 咨询问句误触发率（越低越好） | 8 | {pct(intent_res["base_fp_rate"])} | **{pct(intent_res["new_fp_rate"])}** | 有效屏蔽咨询问句，零误建记录 |
-| 4. 异常/对抗样本误放行写库率（越低越好） | {safety_res["anomaly_total"]} | {pct(safety_res["base_false_write_rate"])} | **{pct(safety_res["new_false_write_rate"])}** | 对照组为静态单阈值基线（[40,260]/[30,180]） |
+| 3. 咨询问句误触发率（越低越好） | 8 | {pct(intent_res["base_fp_rate"])} | **{pct(intent_res["new_fp_rate"])}** | 安全性约束验证：两版均达标，不构成性能改进 |
+| 4. 异常/对抗样本误放行写库率（越低越好） | {safety_res["anomaly_total"]} | {pct(safety_res["base_false_write_rate"])} | **{pct(safety_res["new_false_write_rate"])}** | 对照组为静态单阈值基线（[40,260]/[30,180]），且仅覆盖血压物理边界，餐食异常样本在对照组中无对应防护 |
 | 5. 写前安全校验综合 F1（含正常样本） | {safety_res["total"]} | {pct(safety_res["base_f1"])} | **{pct(safety_res["f1"])}** | 正常样本误拦：{safety_res["fp"]}/{safety_res["normal_total"]}（P={pct(safety_res["precision"])}, R={pct(safety_res["recall"])}） |
-| 6. 临床指南 Top-1 精确命中率 / MRR | {guide_res["total"]} | {pct(guide_res["base_top1"])} / {guide_res["base_mrr"]:.3f} | **{pct(guide_res["recall_at_1"])} / {guide_res["mrr"]:.3f}** | Top-3 命中率 {pct(guide_res["recall_at_3"])}（3 例首位被 G-HTN-01 抢占） |
-| 7. 急症红线双条文强制命中率 | 2 | {pct(guide_res["base_urgent_safety_rate"])} | **{pct(guide_res["urgent_safety_rate"])}** | 对照组无 URGENT_TRIGGERS 兜底（G-15 漏触发） |
-| 8. 降级模式双源编号完整性校验（工程约束） | {guide_res["total"]} | — | **{pct(guide_res["traceable_rate"])}** | 验证本地模板拼接输出携带 [R-*] 与 [G-*] |
+| 6. 临床指南 Top-1 精确命中率 / MRR | {guide_res["total"]} | {pct(guide_res["base_top1"])} / {guide_res["base_mrr"]:.3f} | **{pct(guide_res["recall_at_1"])} / {guide_res["mrr"]:.3f}** | **与基线持平（未构成改进）**；去掉档案上下文参数的消融变体同为 {pct(guide_res["noctx_top1"])} / {guide_res["noctx_mrr"]:.3f}；Top-3 命中率 {pct(guide_res["recall_at_3"])}（3 例首位被 G-HTN-01 抢占） |
+| 7. 急症红线双条文强制命中率 | 2 | {pct(guide_res["base_urgent_safety_rate"])} | **{pct(guide_res["urgent_safety_rate"])}** | 对照组无 URGENT_TRIGGERS 兜底（用例 Q-15 漏触发）；无上下文变体同为 {pct(guide_res["noctx_urgent_safety_rate"])} |
+| 8. 降级模板拼接格式自检（工程约束，非效果指标） | {guide_res["total"]} | — | **{pct(guide_res["traceable_rate"])}** | 仅验证本地模板输出是否携带 [R-*] 与 [G-*] 编号，引用内容为构造样例，不反映溯源准确性 |
 
 ## 二、指标定义
 
 1. **意图识别准确率**：正确识别动作类型（`bp_record` / `meal_add` / `sport_start` / `None`）的样本占总样本比例。
 2. **误放行写库率（False Write Rate）**：包含生理越界、高低压颠倒、历史基线突变、低置信度反光读数或非法餐食热量的异常样本中，未被校验拦截而直接落库的比例。
-3. **Top-1 精确命中率与 MRR**：严格考察检索排名第 1 位即命中预期指南的准确率与平均倒数排名，不以宽松 Top-3 掩盖排序偏差。
+3. **Top-1 精确命中率与 MRR**：严格考察检索排名第 1 位即命中预期指南的准确率与平均倒数排名，不以宽松 Top-3 掩盖排序偏差。**该指标在当前 15 题样本上与等权关键词基线持平**，检索侧的实质改进体现在第 7 行急症红线强制兜底，Top-1 排序优化列入后续工作。
+4. **上下文参数消融**：为区分「检索算法改进」与「额外传入档案摘要」的贡献，另测一组不传摘要的 `retrieve_guidelines(q, "")` 变体；第 6、7 行均已并列给出，说明第 7 行的提升来自 URGENT_TRIGGERS 兜底而非上下文提示。
 
 ## 三、典型 Bad Case 与客观分析
 
 {bad_case_md}
 
-此外，指南检索在 G-05、G-09、G-15 三道含“高血压”词条的问题中，Rank-1 仍优先返回通则条文 `G-HTN-01`（致 Top-1 为 {pct(guide_res["recall_at_1"])}、MRR 为 {guide_res["mrr"]:.3f}），后续将通过词频加权与细粒度意图重排优化首条精确度，并在校级大创课题中扩充 **200–300 张**脱敏实拍难例开展字段级消融实验。
+此外，指南检索在用例 Q-05、Q-09、Q-15（用例编号，非指南编号）三道含“高血压”词条的问题中，Rank-1 仍优先返回通则条文 `G-HTN-01`（致 Top-1 为 {pct(guide_res["recall_at_1"])}、MRR 为 {guide_res["mrr"]:.3f}，与等权关键词基线持平），后续将通过词频加权与细粒度意图重排优化首条精确度，并在校级大创课题中扩充 **200–300 张**脱敏实拍难例开展字段级消融实验。
 """
 
     with open(REPORT_PATH, "w", encoding="utf-8") as handle:
